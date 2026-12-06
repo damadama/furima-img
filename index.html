@@ -54,6 +54,10 @@ details summary{cursor:pointer;font-weight:600;font-size:14.5px;padding:4px 2px}
 .chk input{width:20px;height:20px}
 .drive-acct{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;color:var(--sub)}
 .drive-acct button{min-height:36px;padding:6px 10px;font-size:13px}
+.folder-row{display:grid;gap:4px;margin-top:10px}
+.folder-row label{font-size:13px;color:var(--sub)}
+.folder-row .hint{margin:0}
+.hint.found{color:var(--ok)}.hint.miss{color:#b26a00}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
@@ -81,6 +85,12 @@ details summary{cursor:pointer;font-weight:600;font-size:14.5px;padding:4px 2px}
   <section class="card" id="result" hidden>
     <div class="item-head"><b id="title"></b><span class="tag" id="site"></span></div>
     <div class="grid" id="grid"></div>
+    <div class="folder-row">
+      <label for="itemFolder">保存フォルダ（ドライブ）</label>
+      <input id="itemFolder" type="text" placeholder="No123_XX-2612-00001（空ならフリマ画像直下）" autocomplete="off">
+      <select id="listPick" hidden></select>
+      <p class="hint" id="folderNote"></p>
+    </div>
     <div class="sel"><span id="count"></span><span><button class="btn-sub" id="all" type="button">全選択</button> <button class="btn-sub" id="none" type="button">解除</button></span></div>
   </section>
 
@@ -104,9 +114,26 @@ details summary{cursor:pointer;font-weight:600;font-size:14.5px;padding:4px 2px}
           <label>ドライブのフォルダ名
             <input id="driveFolder" type="text" placeholder="フリマ画像">
           </label>
-          <label class="chk"><input id="perItem" type="checkbox"> 商品ごとにフォルダを分ける（{date}_{title}）</label>
+          <label class="chk"><input id="perItem" type="checkbox"> No・SKUが無い商品は {date}_{title} フォルダに分ける</label>
           <div class="drive-acct"><span id="driveState">未接続</span><button class="btn-sub" id="driveOut" type="button" hidden>接続を解除</button></div>
           <p class="hint">最初の保存時にGoogleのログイン画面が出ます。フォルダはマイドライブ直下に自動で作られ、作成後はドライブ内で好きな場所へ移動・名前変更しても引き続き使えます。</p>
+        </div>
+        <div class="drivebox">
+          <b style="font-size:14px">仕入れリスト連携（No・SKUの自動入力）</b>
+          <div id="sbOut">
+            <label>在庫確認アプリと同じメールアドレス
+              <input id="sbEmail" type="email" autocomplete="email" placeholder="you@example.com">
+            </label>
+            <div class="row" style="margin-top:6px"><button class="btn-sub" id="sbSend" type="button" style="flex:1">確認コードを送る</button></div>
+            <div id="sbCodeBox" hidden style="margin-top:6px">
+              <label>メールに届いた確認コード
+                <input id="sbCode" inputmode="numeric" autocomplete="one-time-code" placeholder="123456">
+              </label>
+              <div class="row" style="margin-top:6px"><button class="btn-red" id="sbVerify" type="button" style="flex:1">ログイン</button></div>
+            </div>
+          </div>
+          <div class="drive-acct" id="sbIn" hidden><span id="sbState"></span><button class="btn-sub" id="sbLogout" type="button">ログアウト</button></div>
+          <p class="hint" id="sbMsg">ログインすると、商品URLから仕入れリストのNoとSKUを探して保存フォルダ名（No123_SKU）を自動で入れます。</p>
         </div>
         <label>eBay用 正方形（1:1）
           <select id="squareMode">
@@ -123,7 +150,7 @@ details summary{cursor:pointer;font-weight:600;font-size:14.5px;padding:4px 2px}
         <label>ファイル名（ファイルとして保存する場合）
           <input id="filename" type="text" placeholder="{date}_{title}_{no}">
         </label>
-        <p class="hint">{date}=保存日 {title}=商品名 {id}=商品ID {site}=サイト名 {no}=番号。正方形は最大1600px・JPEG。写真アプリに保存した場合、ファイル名は使われません。</p>
+        <p class="hint">{date}=保存日 {title}=商品名 {id}=商品ID {site}=サイト名 {folder}=No_SKU {no}=番号。正方形は最大1600px・JPEG。写真アプリに保存した場合、ファイル名は使われません。</p>
       </div>
     </details>
   </section>
@@ -139,6 +166,9 @@ const API = 'https://msjaxnegmzkzkfwdmesx.supabase.co/functions/v1/furima-images
 // Google Cloud で作成した OAuth クライアントID（ウェブアプリ）。未設定の間はドライブ保存は使えない
 const GOOGLE_CLIENT_ID = '743413311745-k7ovgmehci7khg9084s6sic2ttiqq9ro.apps.googleusercontent.com';
 const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
+// 仕入れリスト（在庫確認アプリと同じSupabase）。公開用キーで、データはログインした登録ユーザーだけが読める
+const SB_URL = 'https://msjaxnegmzkzkfwdmesx.supabase.co';
+const SB_KEY = 'sb_publishable_GsnwNQdlem6XeVPui-wDMw_ZnSA5VQ3';
 const SQUARE_MAX = 1600, SQUARE_MIN = 500;
 const $ = (id) => document.getElementById(id);
 let item = null;          // {site, itemId, title, images}
@@ -187,6 +217,7 @@ async function fetchItem(input) {
     $('result').hidden = false;
     render();
     setStatus(`${d.images.length}枚の画像が見つかりました`, 'ok');
+    decideFolder();
   } catch (e) {
     setStatus(String(e.message || e), 'err');
   } finally {
@@ -272,7 +303,7 @@ function fileName(no, ext) {
   let t = (cfg.filename || DEF.filename).trim();
   if (!t.includes('{no}')) t += '_{no}';
   const s = t.replaceAll('{date}', today()).replaceAll('{title}', item.title || '').replaceAll('{id}', item.itemId || '')
-    .replaceAll('{site}', item.site || '').replaceAll('{no}', String(no).padStart(2, '0'));
+    .replaceAll('{site}', item.site || '').replaceAll('{folder}', sanitizeFolder($('itemFolder').value)).replaceAll('{no}', String(no).padStart(2, '0'));
   return `${sanitize(s)}.${ext}`;
 }
 
@@ -313,7 +344,7 @@ async function prepare() {
   $('prepared').hidden = files.length === 0;
   const canShare = !!(navigator.canShare && navigator.canShare({ files: files.slice(0, 1) }));
   $('prepHint').textContent = cfg.dest === 'drive'
-    ? `「保存する」でGoogleドライブの「${cfg.driveFolder || DEF.driveFolder}${ITEM_FOLDER ? ` / ${ITEM_FOLDER} / ${REF_FOLDER}` : ''}」に保存します。`
+    ? `「保存する」でGoogleドライブの「${cfg.driveFolder || DEF.driveFolder}${sanitizeFolder($('itemFolder').value) ? ' / ' + sanitizeFolder($('itemFolder').value) : ''}」に保存します。`
     : canShare
     ? '「保存する」→ 共有メニューで「画像を保存」（iPhone）または「フォト」「ドライブ」などを選んでください。'
     : 'この端末では一括共有に対応していないため、ファイルとしてダウンロードします。';
@@ -406,8 +437,102 @@ async function upload(file, parent) {
 }
 
 // 在庫アプリから開いたときの商品フォルダ名（例：No233_ST-2612-00168）
-const ITEM_FOLDER = (f => (f ? sanitize(f) : ''))(new URLSearchParams(location.search).get('folder'));
-const REF_FOLDER = '仕入れ先（参考）';
+// 在庫確認アプリから ?folder=No123_SKU 付きで開かれた場合はそれを最優先
+const PARAM_FOLDER = new URLSearchParams(location.search).get('folder') || '';
+function sanitizeFolder(v) { v = (v || '').trim(); return v ? sanitize(v) : ''; }
+
+// ---------- 仕入れリスト（Supabase）----------
+let sb = null;
+try { sb = JSON.parse(localStorage.getItem('furima-sb') || 'null'); } catch (_) {}
+function sbSave(s) { sb = s; try { s ? localStorage.setItem('furima-sb', JSON.stringify(s)) : localStorage.removeItem('furima-sb'); } catch (_) {} showSb(); }
+function showSb() {
+  $('sbOut').hidden = !!sb;
+  $('sbIn').hidden = !sb;
+  if (sb) $('sbState').textContent = `ログイン中: ${sb.email}`;
+}
+async function sbAuth(path, body) {
+  const r = await fetch(`${SB_URL}/auth/v1/${path}`, { method: 'POST', headers: { apikey: SB_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.msg || d.error_description || d.message || `エラー (${r.status})`);
+  return d;
+}
+async function sbToken() {
+  if (!sb) return null;
+  if (sb.exp - 60000 > Date.now()) return sb.access;
+  try {
+    const d = await sbAuth('token?grant_type=refresh_token', { refresh_token: sb.refresh });
+    sbSave({ email: sb.email, access: d.access_token, refresh: d.refresh_token, exp: Date.now() + d.expires_in * 1000 });
+    return sb.access;
+  } catch (_) { sbSave(null); return null; }
+}
+// URL内の商品IDで仕入れリストを照合（読み取りのみ）
+async function lookupList(d) {
+  const tok = await sbToken();
+  if (!tok || !d.itemId) return null;
+  let pat = d.itemId;
+  if (d.siteKey === 'rakuten') pat = new URL(d.url).pathname.split('/').slice(1, 3).join('/');
+  if (d.siteKey === 'offmall') pat = 'product/' + d.itemId;
+  const r = await fetch(`${SB_URL}/rest/v1/products?select=list_no,sku,status,name&domestic_url=ilike.*${encodeURIComponent(pat)}*&order=list_no.desc&limit=5`,
+    { headers: { apikey: SB_KEY, Authorization: 'Bearer ' + tok } });
+  if (!r.ok) return null;
+  return await r.json();
+}
+const folderOf = (p) => `No${p.list_no}_${p.sku}`;
+
+async function decideFolder() {
+  const note = $('folderNote'), pick = $('listPick');
+  pick.hidden = true; note.className = 'hint';
+  if (PARAM_FOLDER) { $('itemFolder').value = sanitizeFolder(PARAM_FOLDER); note.textContent = '在庫確認アプリから指定されたフォルダです'; note.className = 'hint found'; return; }
+  $('itemFolder').value = '';
+  if (!sb) { note.textContent = '仕入れリスト未連携（保存設定からログインすると自動で入ります）'; return; }
+  note.textContent = '仕入れリストを確認中…';
+  const cur = item;
+  const list = await lookupList(item);
+  if (cur !== item) return;
+  if (!list) { note.textContent = '仕入れリストを確認できませんでした（必要なら手入力）'; note.className = 'hint miss'; return; }
+  const rows = list.filter((p) => p.sku && p.list_no != null);
+  if (!rows.length) { note.textContent = '仕入れリストに見つかりません（必要なら No123_SKU を手入力）'; note.className = 'hint miss'; return; }
+  $('itemFolder').value = folderOf(rows[0]);
+  note.textContent = `仕入れリストから自動入力（${rows[0].status || ''}）`;
+  note.className = 'hint found';
+  if (rows.length > 1) {
+    pick.innerHTML = '';
+    rows.forEach((p, i) => { const o = document.createElement('option'); o.value = folderOf(p); o.textContent = `${folderOf(p)}　${p.status || ''}`; pick.appendChild(o); });
+    pick.hidden = false;
+    note.textContent = `仕入れリストに${rows.length}件あります。保存先を選んでください`;
+  }
+}
+
+$('listPick').addEventListener('change', () => { $('itemFolder').value = $('listPick').value; resetPrepared(); });
+$('itemFolder').addEventListener('change', resetPrepared);
+try { $('sbEmail').value = localStorage.getItem('furima-sb-email') || ''; } catch (_) {}
+$('sbSend').addEventListener('click', async () => {
+  const email = $('sbEmail').value.trim();
+  if (!email) { $('sbMsg').textContent = 'メールアドレスを入力してください'; return; }
+  try { localStorage.setItem('furima-sb-email', email); } catch (_) {}
+  $('sbSend').disabled = true;
+  try {
+    await sbAuth('otp', { email, create_user: false });
+    $('sbCodeBox').hidden = false;
+    $('sbMsg').textContent = `${email} に確認コードを送りました`;
+  } catch (e) {
+    $('sbMsg').textContent = '送信できませんでした: ' + e.message;
+  } finally { $('sbSend').disabled = false; }
+});
+$('sbVerify').addEventListener('click', async () => {
+  const email = $('sbEmail').value.trim(), token = $('sbCode').value.replace(/[^0-9]/g, '');
+  try {
+    const d = await sbAuth('verify', { type: 'email', email, token });
+    sbSave({ email, access: d.access_token, refresh: d.refresh_token, exp: Date.now() + d.expires_in * 1000 });
+    $('sbCode').value = ''; $('sbCodeBox').hidden = true;
+    $('sbMsg').textContent = 'ログインしました。次に読み込む商品からNo・SKUが自動で入ります';
+    if (item) decideFolder();
+  } catch (e) {
+    $('sbMsg').textContent = 'ログインできませんでした: ' + e.message;
+  }
+});
+$('sbLogout').addEventListener('click', () => { sbSave(null); $('sbMsg').textContent = 'ログアウトしました'; });
+showSb();
 
 async function saveToDrive() {
   $('save').disabled = true;
@@ -416,22 +541,27 @@ async function saveToDrive() {
     await getToken();
     const root = await ensureFolder((cfg.driveFolder || DEF.driveFolder).trim() || DEF.driveFolder);
     let parent = root, where = cfg.driveFolder || DEF.driveFolder;
-    if (ITEM_FOLDER) {
-      const itemDir = await ensureFolder(ITEM_FOLDER, root);
-      parent = await ensureFolder(REF_FOLDER, itemDir);
-      where += ` / ${ITEM_FOLDER} / ${REF_FOLDER}`;
+    const itemFolder = sanitizeFolder($('itemFolder').value);
+    if (itemFolder) {
+      parent = await ensureFolder(itemFolder, root);
+      where += ` / ${itemFolder}`;
     } else if (cfg.perItem) {
       const sub = sanitize(`${today()}_${item.title || item.itemId || ''}`);
       parent = await ensureFolder(sub, root);
       where += ' / ' + sub;
     }
-    let ok = 0;
+    // 同じ名前のファイルがすでにあれば保存しない（二重保存の防止）
+    const have = new Set();
+    const ex = await gapi('/drive/v3/files?pageSize=1000&fields=files(name)&q=' + encodeURIComponent(`'${parent}' in parents and trashed=false`));
+    (ex.files || []).forEach((f) => have.add(f.name));
+    let ok = 0, skip = 0;
     for (let i = 0; i < files.length; i++) {
+      if (have.has(files[i].name)) { skip++; continue; }
       setStatus(`ドライブに保存中… ${i + 1} / ${files.length}`);
       await upload(files[i], parent);
       ok++;
     }
-    setStatus(`✅ ${ok}枚をドライブの「${where}」に保存しました`, 'ok');
+    setStatus(`✅ ${ok}枚をドライブの「${where}」に保存しました${skip ? `（保存済みの${skip}枚はスキップ）` : ''}`, 'ok');
   } catch (e) {
     setStatus(String(e.message || e), 'err');
   } finally {
@@ -452,6 +582,9 @@ function clearAll() {
   item = null;
   picks = [];
   $('grid').innerHTML = '';
+  $('itemFolder').value = '';
+  $('folderNote').textContent = '';
+  $('listPick').hidden = true;
   $('result').hidden = true;
   resetPrepared();
   $('save').disabled = true;
