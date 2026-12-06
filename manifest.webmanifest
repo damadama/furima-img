@@ -1,0 +1,20 @@
+{
+  "name": "フリマ画像ダウンローダー",
+  "short_name": "フリマ画像",
+  "description": "メルカリ・ヤフオク・Yahoo!フリマ・ラクマ・楽天市場・オフモールの商品画像をまとめて保存（eBay用正方形変換つき）",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f6f6f4",
+  "theme_color": "#e02020",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "share_target": {
+    "action": "./",
+    "method": "GET",
+    "params": { "title": "title", "text": "text", "url": "url" }
+  }
+}

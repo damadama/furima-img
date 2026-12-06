@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>フリマ画像ダウンローダー</title>
+<meta name="theme-color" content="#e02020">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="フリマ画像">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f6f6f4,#151515);--card:light-dark(#fff,#222);--ink:light-dark(#1b1b1b,#eee);--sub:light-dark(#6b6b6b,#a5a5a5);--line:light-dark(#e3e3e0,#333);--red:#e02020;--ok:#1a7f37}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;padding:env(safe-area-inset-top) env(safe-area-inset-right) calc(96px + env(safe-area-inset-bottom)) env(safe-area-inset-left)}
+header{background:var(--red);color:#fff;padding:14px 16px 16px}
+header h1{margin:0;font-size:19px;letter-spacing:.02em}
+header p{margin:2px 0 0;font-size:12.5px;opacity:.9}
+main{max-width:720px;margin:0 auto;padding:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:12px}
+.row{display:flex;gap:8px}
+input[type=url],input[type=text],select{width:100%;font-size:16px;padding:11px 12px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--ink)}
+button{font:inherit;border:0;border-radius:9px;padding:11px 14px;min-height:44px;cursor:pointer}
+.btn-red{background:var(--red);color:#fff;font-weight:700}
+.btn-sub{background:light-dark(#ececea,#333);color:var(--ink)}
+button:disabled{opacity:.45}
+.hint{font-size:12.5px;color:var(--sub);margin:6px 2px 0}
+.status{font-size:14px;margin:4px 2px 10px;color:var(--sub)}
+.status.err{color:var(--red)}.status.ok{color:var(--ok)}
+.item-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:8px}
+.item-head b{font-size:15px;line-height:1.35}
+.tag{flex:none;font-size:12px;background:var(--red);color:#fff;border-radius:999px;padding:1px 8px}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+@media(min-width:560px){.grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.th{position:relative;aspect-ratio:1;border-radius:8px;overflow:hidden;background:light-dark(#eee,#2a2a2a);border:3px solid var(--red);padding:0}
+.th.off{border-color:transparent;opacity:.4}
+.th img{width:100%;height:100%;object-fit:contain;display:block;background:#fff}
+.th span{position:absolute;left:4px;top:4px;background:rgba(0,0,0,.65);color:#fff;font-size:11px;border-radius:4px;padding:0 5px}
+.sel{display:flex;justify-content:space-between;align-items:center;margin:8px 2px 0;font-size:13.5px;color:var(--sub)}
+.sel button{min-height:36px;padding:6px 10px;font-size:13.5px}
+details summary{cursor:pointer;font-weight:600;font-size:14.5px;padding:4px 2px}
+.opts{display:grid;gap:10px;margin-top:8px}
+.opts label{font-size:13px;color:var(--sub);display:grid;gap:4px}
+.bar{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:10px 12px calc(10px + env(safe-area-inset-bottom));display:flex;gap:8px;justify-content:center}
+.bar button{flex:1;max-width:340px;font-size:16px}
+.prev{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:8px}
+.prev img{width:100%;aspect-ratio:1;object-fit:contain;border-radius:6px;border:1px solid var(--line);background:#fff}
+.sites{font-size:12.5px;color:var(--sub);margin:4px 2px 0}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <h1>フリマ画像ダウンローダー</h1>
+  <p>商品画像を一括保存・eBay用に正方形変換</p>
+</header>
+
+<main>
+  <section class="card">
+    <div class="row">
+      <input id="url" type="url" inputmode="url" placeholder="商品ページのURLを貼り付け" autocomplete="off">
+    </div>
+    <div class="row" style="margin-top:8px">
+      <button class="btn-sub" id="paste" type="button">貼り付け</button>
+      <button class="btn-red" id="go" type="button" style="flex:1">画像を取得</button>
+    </div>
+    <p class="sites">対応: メルカリ / ヤフオク / Yahoo!フリマ / ラクマ / 楽天市場 / オフモール</p>
+  </section>
+
+  <div id="status" class="status"></div>
+
+  <section class="card" id="result" hidden>
+    <div class="item-head"><b id="title"></b><span class="tag" id="site"></span></div>
+    <div class="grid" id="grid"></div>
+    <div class="sel"><span id="count"></span><span><button class="btn-sub" id="all" type="button">全選択</button> <button class="btn-sub" id="none" type="button">解除</button></span></div>
+  </section>
+
+  <section class="card" id="prepared" hidden>
+    <b style="font-size:14.5px">保存する画像</b>
+    <div class="prev" id="prev"></div>
+    <p class="hint" id="prepHint"></p>
+  </section>
+
+  <section class="card">
+    <details id="optsBox">
+      <summary>保存設定</summary>
+      <div class="opts">
+        <label>eBay用 正方形（1:1）
+          <select id="squareMode">
+            <option value="square">正方形に変換する（余白を追加）</option>
+            <option value="off">変換しない（元画像のまま）</option>
+          </select>
+        </label>
+        <label>余白の色
+          <select id="padColor">
+            <option value="auto">背景色に合わせる（自動）</option>
+            <option value="white">白</option>
+          </select>
+        </label>
+        <label>ファイル名（ファイルとして保存する場合）
+          <input id="filename" type="text" placeholder="{date}_{title}_{no}">
+        </label>
+        <p class="hint">{date}=保存日 {title}=商品名 {id}=商品ID {site}=サイト名 {no}=番号。正方形は最大1600px・JPEG。写真アプリに保存した場合、ファイル名は使われません。</p>
+      </div>
+    </details>
+  </section>
+</main>
+
+<div class="bar">
+  <button class="btn-red" id="save" type="button" disabled>保存の準備</button>
+</div>
+
+<script>
+{
+const API = 'https://msjaxnegmzkzkfwdmesx.supabase.co/functions/v1/furima-images';
+const SQUARE_MAX = 1600, SQUARE_MIN = 500;
+const $ = (id) => document.getElementById(id);
+let item = null;          // {site, itemId, title, images}
+let picks = [];           // [{url, no, on}]
+let files = [];           // 準備済み File[]
+
+// ---------- 設定 ----------
+const DEF = { squareMode: 'square', padColor: 'auto', filename: '{date}_{title}_{no}' };
+let cfg = { ...DEF };
+try { cfg = { ...DEF, ...JSON.parse(localStorage.getItem('furima-cfg') || '{}') }; } catch (_) {}
+for (const k of Object.keys(DEF)) {
+  $(k).value = cfg[k];
+  $(k).addEventListener('change', () => {
+    cfg[k] = $(k).value;
+    try { localStorage.setItem('furima-cfg', JSON.stringify(cfg)); } catch (_) {}
+    resetPrepared();
+  });
+}
+
+function setStatus(msg, kind = '') {
+  const el = $('status');
+  el.textContent = msg;
+  el.className = 'status' + (kind ? ' ' + kind : '');
+}
+
+// ---------- 取得 ----------
+async function fetchItem(input) {
+  input = (input || '').trim();
+  if (!input) { setStatus('URLを入力してください', 'err'); return; }
+  $('url').value = input;
+  setStatus('商品ページを読み込み中…');
+  $('result').hidden = true;
+  resetPrepared();
+  $('go').disabled = true;
+  try {
+    const r = await fetch(`${API}?url=${encodeURIComponent(input)}`);
+    const d = await r.json();
+    if (!r.ok || d.error) throw new Error(d.error || `エラー (${r.status})`);
+    if (!d.images || !d.images.length) throw new Error('画像が見つかりませんでした');
+    item = d;
+    picks = d.images.map((url, i) => ({ url, no: i + 1, on: true }));
+    $('title').textContent = d.title || d.itemId;
+    $('site').textContent = d.site;
+    $('result').hidden = false;
+    render();
+    setStatus(`${d.images.length}枚の画像が見つかりました`, 'ok');
+  } catch (e) {
+    setStatus(String(e.message || e), 'err');
+  } finally {
+    $('go').disabled = false;
+  }
+}
+
+function render() {
+  const g = $('grid');
+  g.innerHTML = '';
+  for (const p of picks) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'th' + (p.on ? '' : ' off');
+    b.setAttribute('aria-pressed', p.on);
+    const im = document.createElement('img');
+    im.loading = 'lazy';
+    im.referrerPolicy = 'no-referrer';
+    im.src = thumbUrl(p.url);
+    im.alt = `${p.no}枚目`;
+    const s = document.createElement('span');
+    s.textContent = p.no;
+    b.append(im, s);
+    b.addEventListener('click', () => { p.on = !p.on; resetPrepared(); render(); });
+    g.appendChild(b);
+  }
+  const n = picks.filter((p) => p.on).length;
+  $('count').textContent = `${n} / ${picks.length} 枚を選択中`;
+  $('save').disabled = n === 0;
+}
+
+// 一覧表示用は軽い画像に（オフモールは縮小版、それ以外は元URL）
+function thumbUrl(u) {
+  if (/imageflux\.jp\//.test(u)) return u.replace(/(imageflux\.jp)\//, '$1/c!/w=400,h=400,a=0,q=75/');
+  return u;
+}
+
+// ---------- 正方形変換 ----------
+async function loadBitmap(url) {
+  const r = await fetch(`${API}?img=${encodeURIComponent(url)}`);
+  if (!r.ok) throw new Error(`画像の取得に失敗 (${r.status})`);
+  const blob = await r.blob();
+  return { blob, bmp: await createImageBitmap(blob) };
+}
+
+function edgeColor(bmp) {
+  const W = 64, H = Math.max(1, Math.round(bmp.height / bmp.width * W));
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d', { willReadFrequently: true });
+  x.drawImage(bmp, 0, 0, W, H);
+  const d = x.getImageData(0, 0, W, H).data, px = [];
+  const push = (i, j) => { const k = (j * W + i) * 4; px.push([d[k], d[k + 1], d[k + 2]]); };
+  if (bmp.height >= bmp.width) for (let j = 0; j < H; j++) { push(0, j); push(1, j); push(W - 1, j); push(W - 2, j); }
+  else for (let i = 0; i < W; i++) { push(i, 0); push(i, 1); push(i, H - 1); push(i, H - 2); }
+  const mean = [0, 1, 2].map((i) => px.reduce((a, p) => a + p[i], 0) / px.length);
+  const sd = Math.sqrt(px.reduce((a, p) => a + [0, 1, 2].reduce((b, i) => b + (p[i] - mean[i]) ** 2, 0), 0) / (px.length * 3));
+  return sd > 18 ? '#ffffff' : `rgb(${mean.map(Math.round).join(',')})`;
+}
+
+async function toSquare(bmp) {
+  const w = bmp.width, h = bmp.height, long = Math.max(w, h);
+  let side = Math.min(long, SQUARE_MAX);
+  if (side < SQUARE_MIN) side = SQUARE_MIN;
+  const sc = side / long, dw = Math.round(w * sc), dh = Math.round(h * sc);
+  const c = document.createElement('canvas'); c.width = c.height = side;
+  const x = c.getContext('2d');
+  x.fillStyle = cfg.padColor === 'white' ? '#ffffff' : edgeColor(bmp);
+  x.fillRect(0, 0, side, side);
+  x.imageSmoothingQuality = 'high';
+  x.drawImage(bmp, Math.round((side - dw) / 2), Math.round((side - dh) / 2), dw, dh);
+  return await new Promise((res) => c.toBlob(res, 'image/jpeg', 0.92));
+}
+
+// ---------- ファイル名 ----------
+function today() {
+  const d = new Date(), p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}`;
+}
+function sanitize(s) {
+  return s.replace(/[\\/:*?"<>|\u0000-\u001f~]/g, '_').replace(/\s+/g, ' ').trim().replace(/^\.+|\.+$/g, '').slice(0, 80) || 'image';
+}
+function fileName(no, ext) {
+  let t = (cfg.filename || DEF.filename).trim();
+  if (!t.includes('{no}')) t += '_{no}';
+  const s = t.replaceAll('{date}', today()).replaceAll('{title}', item.title || '').replaceAll('{id}', item.itemId || '')
+    .replaceAll('{site}', item.site || '').replaceAll('{no}', String(no).padStart(2, '0'));
+  return `${sanitize(s)}.${ext}`;
+}
+
+// ---------- 保存 ----------
+function resetPrepared() {
+  files.forEach((f) => f._url && URL.revokeObjectURL(f._url));
+  files = [];
+  $('prepared').hidden = true;
+  $('save').textContent = '保存の準備';
+  $('save').dataset.mode = 'prepare';
+  $('save').disabled = !picks.some((p) => p.on);
+}
+
+async function prepare() {
+  const sel = picks.filter((p) => p.on);
+  $('save').disabled = true;
+  files = [];
+  const prev = $('prev'); prev.innerHTML = '';
+  let fail = 0;
+  for (let i = 0; i < sel.length; i++) {
+    setStatus(`${cfg.squareMode === 'square' ? '正方形に変換中' : '画像を取得中'}… ${i + 1} / ${sel.length}`);
+    try {
+      const { blob, bmp } = await loadBitmap(sel[i].url);
+      let out = blob, ext = (blob.type.split('/')[1] || 'jpg').replace('jpeg', 'jpg');
+      if (cfg.squareMode === 'square' && !(bmp.width === bmp.height && bmp.width <= SQUARE_MAX)) {
+        out = await toSquare(bmp); ext = 'jpg';
+      }
+      bmp.close && bmp.close();
+      const f = new File([out], fileName(sel[i].no, ext), { type: out.type || 'image/jpeg' });
+      f._url = URL.createObjectURL(f);
+      files.push(f);
+      const im = document.createElement('img'); im.src = f._url; im.alt = f.name;
+      prev.appendChild(im);
+    } catch (e) {
+      console.error(e); fail++;
+    }
+  }
+  $('prepared').hidden = files.length === 0;
+  const canShare = !!(navigator.canShare && navigator.canShare({ files: files.slice(0, 1) }));
+  $('prepHint').textContent = canShare
+    ? '「保存する」→ 共有メニューで「画像を保存」（iPhone）または「フォト」「ドライブ」などを選んでください。'
+    : 'この端末では一括共有に対応していないため、ファイルとしてダウンロードします。';
+  setStatus(fail ? `${files.length}枚を準備しました（${fail}枚は失敗）` : `${files.length}枚を準備しました`, fail ? 'err' : 'ok');
+  $('save').textContent = `${files.length}枚を保存する`;
+  $('save').dataset.mode = 'save';
+  $('save').disabled = files.length === 0;
+}
+
+async function save() {
+  if (!files.length) return;
+  // 共有シートはボタン操作の直後に呼ぶ必要があるため、準備と保存を分けている
+  if (navigator.canShare && navigator.canShare({ files })) {
+    try {
+      await navigator.share({ files });
+      setStatus('保存しました', 'ok');
+    } catch (e) {
+      if (e.name !== 'AbortError') setStatus('共有できませんでした: ' + e.message, 'err');
+    }
+    return;
+  }
+  for (const f of files) {
+    const a = document.createElement('a');
+    a.href = f._url; a.download = f.name;
+    document.body.appendChild(a); a.click(); a.remove();
+    await new Promise((r) => setTimeout(r, 350));
+  }
+  setStatus(`${files.length}枚をダウンロードしました`, 'ok');
+}
+
+// ---------- イベント ----------
+$('go').addEventListener('click', () => fetchItem($('url').value));
+$('url').addEventListener('keydown', (e) => { if (e.key === 'Enter') fetchItem($('url').value); });
+$('paste').addEventListener('click', async () => {
+  try {
+    const t = await navigator.clipboard.readText();
+    if (t) fetchItem(t);
+  } catch (_) {
+    $('url').focus();
+    setStatus('入力欄を長押しして「ペースト」してください');
+  }
+});
+$('all').addEventListener('click', () => { picks.forEach((p) => (p.on = true)); resetPrepared(); render(); });
+$('none').addEventListener('click', () => { picks.forEach((p) => (p.on = false)); resetPrepared(); render(); });
+$('save').addEventListener('click', () => ($('save').dataset.mode === 'save' ? save() : prepare()));
+
+// 共有メニュー（Android）や ?url= 付きで開かれたとき
+const q = new URLSearchParams(location.search);
+const shared = [q.get('url'), q.get('text'), q.get('title')].filter(Boolean).join(' ');
+if (shared) {
+  history.replaceState(null, '', location.pathname);
+  fetchItem(shared);
+}
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+</script>
+</body>
+</html>
