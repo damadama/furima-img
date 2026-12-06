@@ -438,7 +438,7 @@ async function upload(file, parent) {
 
 // 在庫アプリから開いたときの商品フォルダ名（例：No233_ST-2612-00168）
 // 在庫確認アプリから ?folder=No123_SKU 付きで開かれた場合はそれを最優先
-const PARAM_FOLDER = new URLSearchParams(location.search).get('folder') || '';
+let PARAM_FOLDER = new URLSearchParams(location.search).get('folder') || '';  // 最初に開いた商品だけに使う
 function sanitizeFolder(v) { v = (v || '').trim(); return v ? sanitize(v) : ''; }
 
 // ---------- 仕入れリスト（Supabase）----------
@@ -582,6 +582,7 @@ function clearAll() {
   item = null;
   picks = [];
   $('grid').innerHTML = '';
+  PARAM_FOLDER = '';
   $('itemFolder').value = '';
   $('folderNote').textContent = '';
   $('listPick').hidden = true;
