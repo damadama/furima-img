@@ -313,7 +313,7 @@ async function prepare() {
   $('prepared').hidden = files.length === 0;
   const canShare = !!(navigator.canShare && navigator.canShare({ files: files.slice(0, 1) }));
   $('prepHint').textContent = cfg.dest === 'drive'
-    ? `「保存する」でGoogleドライブの「${cfg.driveFolder || DEF.driveFolder}」に保存します。`
+    ? `「保存する」でGoogleドライブの「${cfg.driveFolder || DEF.driveFolder}${ITEM_FOLDER ? ` / ${ITEM_FOLDER} / ${REF_FOLDER}` : ''}」に保存します。`
     : canShare
     ? '「保存する」→ 共有メニューで「画像を保存」（iPhone）または「フォト」「ドライブ」などを選んでください。'
     : 'この端末では一括共有に対応していないため、ファイルとしてダウンロードします。';
@@ -405,6 +405,10 @@ async function upload(file, parent) {
   return gapi('/upload/drive/v3/files?uploadType=multipart&fields=id', { method: 'POST', body: fd });
 }
 
+// 在庫アプリから開いたときの商品フォルダ名（例：No233_ST-2612-00168）
+const ITEM_FOLDER = (f => (f ? sanitize(f) : ''))(new URLSearchParams(location.search).get('folder'));
+const REF_FOLDER = '仕入れ先（参考）';
+
 async function saveToDrive() {
   $('save').disabled = true;
   try {
@@ -412,7 +416,11 @@ async function saveToDrive() {
     await getToken();
     const root = await ensureFolder((cfg.driveFolder || DEF.driveFolder).trim() || DEF.driveFolder);
     let parent = root, where = cfg.driveFolder || DEF.driveFolder;
-    if (cfg.perItem) {
+    if (ITEM_FOLDER) {
+      const itemDir = await ensureFolder(ITEM_FOLDER, root);
+      parent = await ensureFolder(REF_FOLDER, itemDir);
+      where += ` / ${ITEM_FOLDER} / ${REF_FOLDER}`;
+    } else if (cfg.perItem) {
       const sub = sanitize(`${today()}_${item.title || item.itemId || ''}`);
       parent = await ensureFolder(sub, root);
       where += ' / ' + sub;
