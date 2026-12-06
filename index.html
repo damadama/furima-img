@@ -146,7 +146,7 @@ let picks = [];           // [{url, no, on}]
 let files = [];           // 準備済み File[]
 
 // ---------- 設定 ----------
-const DEF = { squareMode: 'square', padColor: 'auto', filename: '{date}_{title}_{no}', dest: 'drive', driveFolder: 'フリマ画像', perItem: false };
+const DEF = { squareMode: 'square', padColor: 'auto', filename: '{date}_{title}_{no}', dest: GOOGLE_CLIENT_ID ? 'drive' : 'device', driveFolder: 'フリマ画像', perItem: false };
 let cfg = { ...DEF };
 try { cfg = { ...DEF, ...JSON.parse(localStorage.getItem('furima-cfg') || '{}') }; } catch (_) {}
 for (const k of Object.keys(DEF)) {
