@@ -1,0 +1,47 @@
+{
+  "manifest_version": 3,
+  "name": "フリマ画像一括ダウンローダー",
+  "version": "1.5.0",
+  "description": "メルカリ・ヤフオク・Yahoo!フリマ・楽天ラクマ・楽天市場・オフモールの商品画像を、高画質でまとめてダウンロードします。",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "downloads",
+    "contextMenus",
+    "storage"
+  ],
+  "host_permissions": [
+    "https://jp.mercari.com/*",
+    "https://static.mercdn.net/*",
+    "https://static.mercari.com/*",
+    "https://assets.mercari-shops-static.com/*",
+    "https://auctions.yahoo.co.jp/*",
+    "https://page.auctions.yahoo.co.jp/*",
+    "https://paypayfleamarket.yahoo.co.jp/*",
+    "https://auctions.c.yimg.jp/*",
+    "https://item.fril.jp/*",
+    "https://img.fril.jp/*",
+    "https://item.rakuten.co.jp/*",
+    "https://tshop.r10s.jp/*",
+    "https://www.rakuten.ne.jp/*",
+    "https://netmall.hardoff.co.jp/*",
+    "https://*.imageflux.jp/*"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "商品画像を一括ダウンロード",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "background": {
+    "service_worker": "background.js"
+  }
+}

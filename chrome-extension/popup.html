@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header>
+    <h1>フリマ画像ダウンローダー</h1>
+    <div id="meta" class="meta"></div>
+  </header>
+
+  <div id="status" class="status">画像を探しています…</div>
+
+  <div id="toolbar" class="toolbar hidden">
+    <label><input type="checkbox" id="checkAll" checked> すべて選択</label>
+    <span id="count"></span>
+  </div>
+
+  <div id="grid" class="grid"></div>
+
+  <div class="square">
+    <label>eBay用 正方形（1:1）
+      <select id="squareMode">
+        <option value="square">正方形に変換して保存</option>
+        <option value="both">元画像＋正方形の両方を保存</option>
+        <option value="off">変換しない（元画像のみ）</option>
+      </select>
+    </label>
+    <label>余白の色
+      <select id="padColor">
+        <option value="auto">背景色に合わせる（自動）</option>
+        <option value="white">白</option>
+      </select>
+    </label>
+  </div>
+
+  <details class="options">
+    <summary>保存設定</summary>
+    <label>保存フォルダ
+      <input type="text" id="folder" placeholder="フリマ画像/{site}">
+    </label>
+    <label>ファイル名
+      <input type="text" id="filename" placeholder="{date}_{title}_{no}">
+    </label>
+    <p class="hint">使える変数: {site}（サイト名） {date}（保存日 例:20261121） {title}（商品名） {id}（商品ID） {no}（画像番号 01,02…）<br>フォルダはダウンロードフォルダ内に作られます。<br>正方形画像は最大1600px・JPEGで保存（「両方」のときは末尾に _1x1）。</p>
+    <label><input type="checkbox" id="saveAs"> 保存先を毎回確認する</label>
+  </details>
+
+  <button id="download" class="primary" disabled>選択した画像をダウンロード</button>
+
+  <script src="core.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>
