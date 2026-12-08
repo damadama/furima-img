@@ -85,6 +85,50 @@ const ldJsons = (html: string) => {
 };
 const cleanTitle = (s: string) => decodeEntities(s).replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
 
+// メルカリShops: 商品画像は large サイズ。small 等は「似た商品」など別商品の画像なので除外
+function shopsLargeImages(html: string) {
+  const byKey = new Map<string, string>();
+  for (const raw of html.match(/https:\/\/assets\.mercari-shops-static\.com\/[^"'\s)\\<>]+/g) || []) {
+    const u = decodeEntities(raw);
+    if (!/\/-\/large\//.test(u) || /\/(avatar|icon|logo|shop)/i.test(u)) continue;
+    const k = u.replace(/\/-\/[^/]+\/[^/]+\//, "/").split("?")[0];
+    if (!byKey.has(k)) byKey.set(k, u);
+  }
+  return [...byKey.values()];
+}
+
+// Cloudflare Browser Rendering（REST API）でページを表示し、表示後のHTMLから画像を集める
+// 必要な設定: Supabase の Edge Function シークレット CF_ACCOUNT_ID と CF_BR_TOKEN
+async function renderShops(url: string): Promise<{ images: string[]; note: string }> {
+  const acc = Deno.env.get("CF_ACCOUNT_ID");
+  const tok = Deno.env.get("CF_BR_TOKEN");
+  if (!acc || !tok) return { images: [], note: "メルカリShopsは1枚目のみ（ブラウザ取得が未設定）" };
+  const body = JSON.stringify({
+    url,
+    gotoOptions: { waitUntil: "networkidle2", timeout: 30000 },
+    waitForSelector: { selector: 'img[src*="/-/large/"]', timeout: 15000 },
+    rejectResourceTypes: ["image", "font", "media", "stylesheet"],
+  });
+  for (const ep of ["browser-run", "browser-rendering"]) {
+    let r: Response;
+    try {
+      r = await fetch(`https://api.cloudflare.com/client/v4/accounts/${acc}/${ep}/content`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${tok}`, "Content-Type": "application/json" },
+        body,
+      });
+    } catch { return { images: [], note: "メルカリShopsは1枚目のみ（ブラウザ取得に接続できませんでした）" }; }
+    if (r.status === 404) continue;
+    const j = await r.json().catch(() => null);
+    if (r.status === 429) return { images: [], note: "メルカリShopsは1枚目のみ（今日のブラウザ無料枠を使い切りました）" };
+    if (!r.ok || !j?.success) return { images: [], note: `メルカリShopsは1枚目のみ（ブラウザ取得エラー ${r.status}）` };
+    const html = typeof j.result === "string" ? j.result : (j.result?.content || "");
+    const images = shopsLargeImages(html);
+    return { images, note: images.length > 1 ? "" : "メルカリShopsは1枚目のみ（ブラウザでも画像が見つかりませんでした）" };
+  }
+  return { images: [], note: "メルカリShopsは1枚目のみ（ブラウザ取得の窓口が見つかりません）" };
+}
+
 // ---------------- サイト別 ----------------
 async function mercari(url: string) {
   const path = new URL(url).pathname;
@@ -95,16 +139,15 @@ async function mercari(url: string) {
   const title = meta(html, "og:title").replace(/\s*[-|｜]\s*メルカリ.*$/, "").replace(/\s+by\s+メルカリ.*$/, "").trim();
 
   if (isShops) {
-    const urls = uniq((html.match(/https:\/\/assets\.mercari-shops-static\.com\/[^"'\s)\\<>]+/g) || [])
-      .map((u) => decodeEntities(u))
-      .filter((u) => !/\/(avatar|icon|logo|shop)/i.test(u))
-      .map((u) => u.replace(/\/-\/(small|medium|mini|thumb[^/]*)\//, "/-/large/")));
-    const byKey = new Map<string, string>();
-    for (const u of urls) {
-      const k = u.replace(/\/-\/[^/]+\/[^/]+\//, "/").split("?")[0];
-      if (!byKey.has(k)) byKey.set(k, u);
+    // 最初のページには1枚目しか入っていないため、2枚目以降は Cloudflare のブラウザで表示して集める
+    let images = shopsLargeImages(html);
+    let note = "";
+    if (images.length <= 1) {
+      const r = await renderShops(url);
+      if (r.images.length > images.length) images = r.images;
+      note = r.note;
     }
-    return { itemId, title, images: [...byKey.values()] };
+    return { itemId, title, images, note };
   }
 
   // 通常出品: オリジナル画像URLを1〜20枚目まで並列で存在確認し、1枚目から連続する分を採用
@@ -192,7 +235,7 @@ async function offmall(url: string) {
   return { itemId, title, images };
 }
 
-const HANDLERS: Record<string, (u: string) => Promise<{ itemId: string; title: string; images: string[] }>> = {
+const HANDLERS: Record<string, (u: string) => Promise<{ itemId: string; title: string; images: string[]; note?: string }>> = {
   mercari, yahuoku, yflea, rakuma, rakuten, offmall,
 };
 

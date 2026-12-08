@@ -217,7 +217,7 @@ async function fetchItem(input) {
     $('site').textContent = d.site;
     $('result').hidden = false;
     render();
-    setStatus(`${d.images.length}枚の画像が見つかりました`, 'ok');
+    setStatus(`${d.images.length}枚の画像が見つかりました${d.note ? '（' + d.note + '）' : ''}`, d.note ? 'err' : 'ok');
     decideFolder();
   } catch (e) {
     setStatus(String(e.message || e), 'err');
