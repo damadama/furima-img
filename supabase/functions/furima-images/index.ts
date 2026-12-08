@@ -105,8 +105,8 @@ async function renderShops(url: string): Promise<{ images: string[]; note: strin
   if (!acc || !tok) return { images: [], note: "メルカリShopsは1枚目のみ（ブラウザ取得が未設定）" };
   const body = JSON.stringify({
     url,
-    gotoOptions: { waitUntil: "networkidle2", timeout: 30000 },
-    waitForSelector: { selector: 'img[src*="/-/large/"]', timeout: 15000 },
+    gotoOptions: { waitUntil: "domcontentloaded", timeout: 30000 },
+    waitForSelector: { selector: 'img[src*="/-/large/"]', timeout: 20000 },
     rejectResourceTypes: ["image", "font", "media", "stylesheet"],
   });
   for (const ep of ["browser-run", "browser-rendering"]) {
@@ -121,7 +121,10 @@ async function renderShops(url: string): Promise<{ images: string[]; note: strin
     if (r.status === 404) continue;
     const j = await r.json().catch(() => null);
     if (r.status === 429) return { images: [], note: "メルカリShopsは1枚目のみ（今日のブラウザ無料枠を使い切りました）" };
-    if (!r.ok || !j?.success) return { images: [], note: `メルカリShopsは1枚目のみ（ブラウザ取得エラー ${r.status}）` };
+    if (!r.ok || !j?.success) {
+      const msg = (j?.errors?.[0]?.message || "").slice(0, 120);
+      return { images: [], note: `メルカリShopsは1枚目のみ（ブラウザ取得エラー ${r.status}${msg ? ": " + msg : ""}）` };
+    }
     const html = typeof j.result === "string" ? j.result : (j.result?.content || "");
     const images = shopsLargeImages(html);
     return { images, note: images.length > 1 ? "" : "メルカリShopsは1枚目のみ（ブラウザでも画像が見つかりませんでした）" };
