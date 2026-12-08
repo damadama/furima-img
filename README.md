@@ -17,7 +17,7 @@ eBay出品用に、縦長／横長の画像へ余白を足して正方形（1:1�
 | `index.html` | アプリ本体（画面・正方形変換・保存） |
 | `manifest.webmanifest` / `sw.js` / `icon-*.png` | ホーム画面追加・共有メニュー対応 |
 | `supabase/functions/furima-images/index.ts` | 中継サーバー（Supabase Edge Function、プロジェクト kaigai-yushutsu）の控え。実際に動いているのはSupabase側なので、変更したらSupabaseへの再デプロイも必要 |
-| `chrome-extension/` | PC用Chrome拡張（v1.5.0）。`chrome://extensions` →「パッケージ化されていない拡張機能を読み込む」でこのフォルダを選ぶ |
+| `chrome-extension/` | PC用Chrome拡張（v1.5.1）。`chrome://extensions` →「パッケージ化されていない拡張機能を読み込む」でこのフォルダを選ぶ |
 
 中継サーバー: `https://msjaxnegmzkzkfwdmesx.supabase.co/functions/v1/furima-images`
 - `?url=<商品ページURL>` → 商品名と画像URL一覧（JSON）

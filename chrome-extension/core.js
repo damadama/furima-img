@@ -232,7 +232,9 @@ function resolveMercariShops(scraped) {
   scraped.forEach((u) => {
     if (!u.includes('assets.mercari-shops-static.com')) return;
     if (/\/(avatar|icon|logo|shop)/i.test(u)) return;
-    const large = u.replace(/\/-\/(small|medium|mini|thumb[^/]*)\//, '/-/large/');
+    // 商品画像は large サイズで表示される。small 等は「似た商品」など別商品の画像なので除外
+    if (!/\/-\/large\//.test(u)) return;
+    const large = u;
     const key = large.replace(/\/-\/[^/]+\/[^/]+\//, '/').split('?')[0];
     if (!byKey.has(key)) byKey.set(key, large);
   });
