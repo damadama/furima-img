@@ -160,6 +160,7 @@ details summary{cursor:pointer;font-weight:600;font-size:14.5px;padding:4px 2px}
   <button class="btn-red" id="save" type="button" disabled>保存の準備</button>
 </div>
 
+<script src="naming.js"></script>
 <script>
 {
 const API = 'https://msjaxnegmzkzkfwdmesx.supabase.co/functions/v1/furima-images';
@@ -297,15 +298,12 @@ function today() {
   const d = new Date(), p = (n) => String(n).padStart(2, '0');
   return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}`;
 }
-function sanitize(s) {
-  return s.replace(/[\\/:*?"<>|\u0000-\u001f~]/g, '_').replace(/\s+/g, ' ').trim().replace(/^\.+|\.+$/g, '').slice(0, 80) || 'image';
-}
+// 組み立ては naming.js（テストあり）。長い商品名でも末尾の番号と拡張子は必ず残す
+const sanitize = (s) => FurimaNaming.sanitize(s, 80);
 function fileName(no, ext) {
-  let t = (cfg.filename || DEF.filename).trim();
-  if (!t.includes('{no}')) t += '_{no}';
-  const s = t.replaceAll('{date}', today()).replaceAll('{title}', item.title || '').replaceAll('{id}', item.itemId || '')
-    .replaceAll('{site}', item.site || '').replaceAll('{folder}', sanitizeFolder($('itemFolder').value)).replaceAll('{no}', String(no).padStart(2, '0'));
-  return `${sanitize(s)}.${ext}`;
+  return FurimaNaming.buildFileName(cfg.filename || DEF.filename, {
+    date: today(), title: item.title || '', id: item.itemId || '', site: item.site || '', folder: sanitizeFolder($('itemFolder').value),
+  }, no, ext);
 }
 
 // ---------- 保存 ----------
@@ -342,6 +340,18 @@ async function prepare() {
       console.error(e); fail++;
     }
   }
+  // 同じ保存の中で名前が重なったら、黙ってスキップされないように -2, -3 を付けて区別する
+  const dd = FurimaNaming.dedupeNames(files.map((f) => f.name));
+  if (dd.dup) {
+    files = files.map((f, i) => {
+      if (f.name === dd.names[i]) return f;
+      URL.revokeObjectURL(f._url);
+      const g = new File([f], dd.names[i], { type: f.type });
+      g._url = URL.createObjectURL(g);
+      return g;
+    });
+    [...prev.querySelectorAll('img')].forEach((im, i) => { if (files[i]) { im.src = files[i]._url; im.alt = files[i].name; } });
+  }
   $('prepared').hidden = files.length === 0;
   const canShare = !!(navigator.canShare && navigator.canShare({ files: files.slice(0, 1) }));
   $('prepHint').textContent = cfg.dest === 'drive'
@@ -349,7 +359,8 @@ async function prepare() {
     : canShare
     ? '「保存する」→ 共有メニューで「画像を保存」（iPhone）または「フォト」「ドライブ」などを選んでください。'
     : 'この端末では一括共有に対応していないため、ファイルとしてダウンロードします。';
-  setStatus(fail ? `${files.length}枚を準備しました（${fail}枚は失敗）` : `${files.length}枚を準備しました`, fail ? 'err' : 'ok');
+  const dupNote = dd.dup ? `（ファイル名が重なった${dd.dup}枚は「-2」などを付けて区別しました。設定のファイル名に {no} があるか確認してください）` : '';
+  setStatus((fail ? `${files.length}枚を準備しました（${fail}枚は失敗）` : `${files.length}枚を準備しました`) + dupNote, fail || dd.dup ? 'err' : 'ok');
   $('save').textContent = `${files.length}枚を保存する`;
   $('save').dataset.mode = 'save';
   $('save').disabled = files.length === 0;
