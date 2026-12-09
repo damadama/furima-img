@@ -290,7 +290,18 @@ function buildFolder(settings, meta) {
 function buildFilename(settings, meta, no) {
   let tpl = settings.filename.trim() || DEFAULT_SETTINGS.filename;
   if (!tpl.includes('{no}')) tpl += '_{no}'; // 同名で上書きされないよう番号を必ず付ける
-  return sanitize(fill(tpl, meta, no));
+  // 長い商品名で末尾の番号が切れないよう、商品名を先に40文字までにし、番号の部分は切らずに残す
+  const title = Array.from(meta.title || '').slice(0, 40).join('');
+  const MARK = '\u0001NO\u0001';
+  const full = sanitizeKeep(fill(tpl, { ...meta, title }, MARK));
+  const [head, ...rest] = full.split(MARK);
+  const tail = no + rest.join(no);
+  const room = Math.max(1, 80 - Array.from(tail).length);
+  return (Array.from(head).slice(0, room).join('').trim() + tail).replace(/^\.+|\.+$/g, '') || `untitled_${no}`;
+}
+// sanitize と同じ置き換えをするが、長さは切らない（番号の目印 \u0001 は残す）
+function sanitizeKeep(s) {
+  return s.replace(/[\\/:*?"<>|\u0002-\u001f~]/g, '_').replace(/[ \t\r\n]+/g, ' ').trim();
 }
 
 function extOf(url) {
