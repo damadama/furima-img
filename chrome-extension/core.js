@@ -345,7 +345,7 @@ async function makeSquare(url, padColor) {
   throw new Error('画像が大きすぎます');
 }
 
-// 余白を付ける辺の端の色を平均して背景色を推定。ばらつきが大きい（背景が単色でない）なら白
+// 余白を付ける辺の端でいちばん多い色を、背景の色とみなす
 function edgeColor(bmp) {
   const W = 64;
   const H = Math.max(1, Math.round((bmp.height / bmp.width) * W));
@@ -360,10 +360,13 @@ function edgeColor(bmp) {
   } else {
     for (let x = 0; x < W; x++) { push(x, 0); push(x, 1); push(x, H - 1); push(x, H - 2); } // 上下の端
   }
-  const mean = [0, 1, 2].map((i) => px.reduce((a, p) => a + p[i], 0) / px.length);
-  const sd = Math.sqrt(px.reduce((a, p) => a + [0, 1, 2].reduce((b, i) => b + (p[i] - mean[i]) ** 2, 0), 0) / (px.length * 3));
-  if (sd > 18) return '#ffffff';
-  return `rgb(${mean.map(Math.round).join(',')})`;
+  // いちばん多い色のまとまり＝背景とみなす（端に商品や影がかかっていても引っ張られない。白には逃がさない）
+  let best = [];
+  for (const p of px) {
+    const group = px.filter((q) => (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2 <= 40 ** 2);
+    if (group.length > best.length) best = group;
+  }
+  return `rgb(${[0, 1, 2].map((i) => Math.round(best.reduce((a, p) => a + p[i], 0) / best.length)).join(',')})`;
 }
 
 async function blobToDataUrl(blob) {

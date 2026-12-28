@@ -274,9 +274,13 @@ function edgeColor(bmp) {
   const push = (i, j) => { const k = (j * W + i) * 4; px.push([d[k], d[k + 1], d[k + 2]]); };
   if (bmp.height >= bmp.width) for (let j = 0; j < H; j++) { push(0, j); push(1, j); push(W - 1, j); push(W - 2, j); }
   else for (let i = 0; i < W; i++) { push(i, 0); push(i, 1); push(i, H - 1); push(i, H - 2); }
-  const mean = [0, 1, 2].map((i) => px.reduce((a, p) => a + p[i], 0) / px.length);
-  const sd = Math.sqrt(px.reduce((a, p) => a + [0, 1, 2].reduce((b, i) => b + (p[i] - mean[i]) ** 2, 0), 0) / (px.length * 3));
-  return sd > 18 ? '#ffffff' : `rgb(${mean.map(Math.round).join(',')})`;
+  // いちばん多い色のまとまり＝背景とみなす（端に商品や影がかかっていても引っ張られない。白には逃がさない）
+  let best = [];
+  for (const p of px) {
+    const group = px.filter((q) => (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2 <= 40 ** 2);
+    if (group.length > best.length) best = group;
+  }
+  return `rgb(${[0, 1, 2].map((i) => Math.round(best.reduce((a, p) => a + p[i], 0) / best.length)).join(',')})`;
 }
 
 async function toSquare(bmp) {

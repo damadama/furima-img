@@ -1,5 +1,5 @@
 // アプリ本体だけをキャッシュ（商品データ・画像は毎回取得）
-const CACHE = 'furima-v11';
+const CACHE = 'furima-v12';
 const SHELL = ['./', './index.html', './naming.js', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
